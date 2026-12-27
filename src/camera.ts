@@ -1,6 +1,15 @@
 import type { PoseLandmarker } from '@mediapipe/tasks-vision'
 import type { Frame } from './swing'
 
+function hasHardwareGL() {
+  const gl=document.createElement('canvas').getContext('webgl2',{failIfMajorPerformanceCaveat:true})
+  if (!gl) return false
+  const debug=gl.getExtension('WEBGL_debug_renderer_info')
+  const renderer=debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : ''
+  gl.getExtension('WEBGL_lose_context')?.loseContext()
+  return !/swiftshader|llvmpipe|softpipe|software/i.test(renderer)
+}
+
 async function loadModel() {
   const { PoseLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision')
   const base = import.meta.env.BASE_URL+'vision'
@@ -11,6 +20,7 @@ async function loadModel() {
     numPoses:1,
     minTrackingConfidence:.5,
   })
+  if (!hasHardwareGL()) return create('CPU')
   try { return await create('GPU') }
   catch { return await create('CPU') }
 }
@@ -32,7 +42,11 @@ export function openCamera(video:HTMLVideoElement, callbacks:{
   let stream:MediaStream|undefined, model:PoseLandmarker|undefined
   let closed=false, raf=0, lastTime=-1, lastWidth=0, lastHeight=0
 
+  function pageHide() {
+    fail('練習已暫停，請重新開啟相機。')
+  }
   function visibility() {
+    lastTime=video.currentTime
     callbacks.reset()
     if (!document.hidden) video.play().catch(()=>fail('請重新啟動相機。'))
   }
@@ -40,6 +54,7 @@ export function openCamera(video:HTMLVideoElement, callbacks:{
     if (closed) return
     closed=true
     document.removeEventListener('visibilitychange',visibility)
+    window.removeEventListener('pagehide',pageHide)
     cancelAnimationFrame(raf)
     stream?.getTracks().forEach(t=>t.stop())
     video.srcObject=null
@@ -78,10 +93,12 @@ export function openCamera(video:HTMLVideoElement, callbacks:{
     callbacks.status('等待相機授權')
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        audio:false,video:{facingMode:'user',width:{ideal:720},height:{ideal:960},frameRate:{ideal:30}}
+        audio:false,video:{facingMode:'user',width:{ideal:540},height:{ideal:960},frameRate:{ideal:30}}
       })
       if (closed) { stream.getTracks().forEach(t=>t.stop()); return }
       stream.getVideoTracks()[0].onended=()=>fail('相機已中斷，請重新連線。')
+      document.addEventListener('visibilitychange',visibility)
+      window.addEventListener('pagehide',pageHide)
       video.srcObject=stream
       await video.play()
     } catch(e) { return fail(cameraError(e)) }
@@ -90,7 +107,6 @@ export function openCamera(video:HTMLVideoElement, callbacks:{
     try {
       model=await loadModel()
       if (closed) { model.close(); return }
-      document.addEventListener('visibilitychange',visibility)
       callbacks.status('')
       raf=requestAnimationFrame(loop)
     } catch { fail('無法載入姿態模型。首次使用請保持網路連線，稍後再試。') }

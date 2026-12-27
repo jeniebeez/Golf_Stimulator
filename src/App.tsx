@@ -45,13 +45,13 @@ function SetupDialog({which,close,start}:{which:Modal,close:()=>void,start:()=>v
 function Guide({reading}:{reading:Reading}) {
   const locked=reading.phase!=='SETUP'
   return <div className={'guide '+(locked?'locked':'')}>
-    <svg className="silhouette" viewBox="0 0 300 600" aria-hidden="true">
+    <div className="framing"><svg className="silhouette" viewBox="0 0 300 600" aria-hidden="true">
       <g fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="9 6">
         <ellipse cx="150" cy="72" rx="38" ry="50"/>
         <path d="M126 115 Q70 122 66 152 L47 310 Q45 340 70 325 L100 209 L103 272 Q90 308 88 366 L62 546 L44 564 Q39 576 64 576 L90 574 L119 452 L150 346 L181 452 L210 574 L236 576 Q261 576 256 564 L238 546 L212 366 Q210 308 197 272 L200 209 L230 325 Q255 340 253 310 L234 152 Q230 122 174 115"/>
       </g>
     </svg>
-    <div className="virtual-ball"/>
+    <div className="virtual-ball"/></div>
     <div className="hint" role="status"><span/>{reading.hint}
       {reading.progress!=null&&<i style={{width:reading.progress*100+'%'}}/>}
     </div>
@@ -96,7 +96,7 @@ export function App() {
         setImpact(false)
         setShot(result)
       },200),
-      window.setTimeout(()=>audio.announce(result.yards+' 碼，'+result.direction),2200),
+      window.setTimeout(()=>{if (!document.hidden) audio.announce(result.yards+' 碼，'+result.direction)},2200),
       window.setTimeout(()=>{ clearPlayback();reset() },5000)
     ]
   }
@@ -104,22 +104,34 @@ export function App() {
   useEffect(()=>{
     if (mode!=='camera') return
     const detector=new SwingDetector(side)
-    let start=performance.now(), count=0
+    let start=0, count=0
     let last:Reading=detector.reset()
     const reset=()=>{
       last=detector.reset()
       setReading(last)
       setFps(0)
       count=0
-      start=performance.now()
+      start=0
     }
     reset()
-    const close=openCamera(video.current!,{
-      status:s=>{start=performance.now();setLoading(s)},
+    const el=video.current!
+    const alignGuide=()=>{
+      if (!el.videoWidth || !el.videoHeight) return
+      const ratio=Math.min(el.clientWidth/el.videoWidth,el.clientHeight/el.videoHeight)
+      const style=el.parentElement!.style
+      style.setProperty('--frame-width',el.videoWidth*ratio+'px')
+      style.setProperty('--frame-height',el.videoHeight*ratio+'px')
+    }
+    const resize=new ResizeObserver(alignGuide)
+    resize.observe(el)
+    el.addEventListener('resize',alignGuide)
+    const close=openCamera(el,{
+      status:s=>{start=0;setLoading(s)},
       failed:msg=>{clearPlayback();setError(msg);setLoading('')},
       paused:()=>busy.current,
       reset,
       frame(f) {
+        if (!start) start=f.time
         count++
         if (f.time-start>=1000) {
           setFps(Math.round(count*1000/(f.time-start)))
@@ -134,7 +146,11 @@ export function App() {
         last=current
       }
     })
-    return close
+    return ()=>{
+      resize.disconnect()
+      el.removeEventListener('resize',alignGuide)
+      close()
+    }
   },[mode,retry,club,side])
 
   function enter(next:Mode) {

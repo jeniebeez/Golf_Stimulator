@@ -1,0 +1,125 @@
+// Preview the built app unless BASE points to a running instance.
+import { preview } from "vite"
+import { chromium } from 'playwright-core'
+import assert from 'node:assert/strict'
+
+const url=process.env.BASE||'http://127.0.0.1:4173/Golf_Stimulator/'
+const server=process.env.BASE?null:await preview({preview:{host:"127.0.0.1",port:4173,strictPort:true}})
+const browser=await chromium.launch({
+  executablePath:process.env.CHROME||'/usr/bin/brave-browser',
+  args:['--use-fake-device-for-media-stream','--enable-unsafe-swiftshader','--disable-extensions','--disable-background-networking']
+})
+const errors=[],requests=[]
+try {
+  const context=await browser.newContext({permissions:['camera'],viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+  const page=await context.newPage()
+  page.setDefaultTimeout(15000)
+  const click=name=>page.getByRole('button',{name}).click()
+  const visible=selector=>page.locator(selector).waitFor({state:'visible'})
+  page.on('pageerror',e=>errors.push(String(e)))
+  page.on('console',m=>{
+    if (m.type()==='error' || m.text().includes('delegate')) console.log('console',m.text().slice(0,180))
+  })
+  page.on('request',r=>requests.push([r.method(),r.url()]))
+  page.on('response',r=>{if (r.status()>=400) errors.push(r.status()+' '+r.url())})
+  await page.addInitScript(()=>{
+    const get=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    window.attempts=0
+    navigator.mediaDevices.getUserMedia=async options=>{
+      window.attempts++
+      if (window.deny) throw new DOMException('Denied','NotAllowedError')
+      window.stream=await get(options)
+      return window.stream
+    }
+  })
+  await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000})
+  await visible('h1')
+  for (const [width,height] of [[1280,800],[320,640],[375,667],[390,844]]) {
+    await page.setViewportSize({width,height})
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth))
+    assert.ok(await page.locator('.primary').evaluate(b=>b.getBoundingClientRect().bottom<=innerHeight))
+  }
+  await click('如何練習')
+  await click('知道了')
+  await click('Driver')
+  await click('左打')
+  await click('開始練習')
+  await page.getByRole('button',{name:'關閉',exact:true}).click()
+  await click('關閉音效')
+  await click('開啟音效')
+  assert.equal(await page.evaluate(()=>window.attempts),0)
+  await click('體驗示範')
+  const results=[]
+  for (const power of ['輕揮','標準揮桿','全力揮']) {
+    await click(power)
+    await click('模擬擊球')
+    await visible('.result')
+    const yards=Number(await page.locator('.result strong').innerText())
+    results.push(yards)
+    assert.match(await page.locator('.result').innerText(),/示範.*Driver/)
+    assert.ok(await page.locator('.result strong').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=48))
+    await visible('.demo-panel')
+  }
+  assert.ok(results[0]<results[1]&&results[1]<results[2])
+  assert.equal(await page.evaluate(()=>window.attempts),0)
+  console.log('PASS responsive layout, demo, reset, simulated Driver carry:',results)
+  await click('結束練習')
+  await page.evaluate(()=>window.deny=true)
+  await click('開始練習')
+  await click('已確認安全')
+  await visible('.problem')
+  assert.match(await page.locator('.problem').innerText(),/權限/)
+  await page.evaluate(()=>window.deny=false)
+  await click('重試')
+  await page.locator('.hint,.problem').first().waitFor({timeout:90000})
+  if(await page.locator('.problem').isVisible()) throw new Error(await page.locator('.problem').innerText())
+  await visible('.session small')
+  assert.match(await page.locator('.session').innerText(),/Driver · 左打/)
+  console.log('PASS permission recovery, real pose model with synthetic video:',await page.locator('.session').innerText())
+  await page.waitForFunction(()=>{
+    const v=document.querySelector('video'), frame=document.querySelector('.framing')
+    return Math.abs(frame.clientWidth/frame.clientHeight-v.videoWidth/v.videoHeight)<.01
+  })
+  await click('結束練習')
+  await page.waitForFunction(()=>window.stream.getTracks().every(t=>t.readyState==='ended'))
+  await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true))
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller)
+  const manifest=await page.evaluate(async()=> (await fetch(document.querySelector('link[rel="manifest"]').href)).json())
+  assert.equal(manifest.display,'standalone')
+  assert.equal(new URL(manifest.start_url,url).pathname,new URL(url).pathname)
+  assert.deepEqual(manifest.icons.map(i=>i.sizes),['192x192','512x512'])
+  console.log('PASS camera framing, PWA metadata and active service worker')
+  await context.setOffline(true)
+  await page.reload({waitUntil:'domcontentloaded'})
+  await visible('h1')
+  await click('開始練習')
+  await click('已確認安全')
+  await visible('.session small')
+  await click('結束練習')
+  console.log('PASS released tracks and offline restart with model')
+  assert.deepEqual(requests.filter(([method])=>method!=='GET'),[])
+  assert.deepEqual(errors,[])
+  console.log('PASS no upload requests or page errors')
+  await context.close()
+  if(!process.env.BASE) {
+    const sim=await browser.newContext({permissions:['camera'],serviceWorkers:'block',viewport:{width:375,height:667}})
+    const replay=await sim.newPage()
+    replay.on('pageerror',e=>errors.push(String(e)))
+    await replay.route('**/vision_bundle-*.js',route=>route.fulfill({
+      contentType:'application/javascript',path:'tests/replay.mjs'
+    }))
+    await replay.goto(url)
+    await replay.getByText('開始練習').click()
+    await replay.getByText('已確認安全，開啟相機').click()
+    for(let n=1;n<=2;n++) {
+      await replay.locator('.guide.locked').waitFor({timeout:8000})
+      await replay.evaluate(()=>{window.startSwing=true})
+      await replay.locator('.result').waitFor({timeout:6000})
+      assert.ok(await replay.locator('.result strong').innerText()>0)
+      await replay.locator('.guide').waitFor({timeout:8000})
+    }
+    await replay.getByLabel('結束練習').click()
+    assert.deepEqual(errors,[])
+    console.log('PASS two hands-free practice cycles with replayed pose landmarks')
+  }
+} finally { await browser.close(); server?.httpServer.close() }
