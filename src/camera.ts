@@ -37,10 +37,44 @@ export function cameraError(e:unknown) {
 
 export function openCamera(video:HTMLVideoElement, callbacks:{
   status:(s:string)=>void, failed:(s:string)=>void, frame:(f:Frame)=>void,
-  paused:()=>boolean, reset:()=>void
+  paused:()=>boolean, reset:()=>void, rotation:()=>number
 }) {
   let stream:MediaStream|undefined, model:PoseLandmarker|undefined
   let closed=false, raf=0, lastTime=-1, lastWidth=0, lastHeight=0
+
+  const finder=video.parentElement!
+  const rotated=document.createElement('canvas')
+  let turns=0, visibleWidth=0
+
+  function layout() {
+    const rawWidth=video.videoWidth, rawHeight=video.videoHeight
+    if (!rawWidth || !rawHeight) return
+    const w=finder.clientWidth, h=finder.clientHeight
+    const swap=turns%2!==0
+    const width=swap?rawHeight:rawWidth, height=swap?rawWidth:rawHeight
+    const portrait=h>w
+    video.style.width=(swap?h:w)+'px'
+    video.style.height=(swap?w:h)+'px'
+    video.style.transform='translate(-50%, -50%) scaleX(-1) rotate('+turns*90+'deg)'
+    video.style.objectFit=portrait?'cover':'contain'
+    visibleWidth=portrait?Math.min(width,height*w/h):width
+    if (turns) {
+      rotated.width=width
+      rotated.height=height
+    }
+  }
+  const observer=new ResizeObserver(layout)
+  observer.observe(finder)
+
+  function orientedInput() {
+    if (!turns) return video
+    // Match the preview's quarter-turn before inference. Only the preview is mirrored.
+    const ctx=rotated.getContext('2d')!
+    ctx.setTransform(1,0,0,1,rotated.width/2,rotated.height/2)
+    ctx.rotate(turns*Math.PI/2)
+    ctx.drawImage(video,-video.videoWidth/2,-video.videoHeight/2)
+    return rotated
+  }
 
   function pageHide() {
     fail('練習已暫停，請重新開啟相機。')
@@ -55,6 +89,8 @@ export function openCamera(video:HTMLVideoElement, callbacks:{
     closed=true
     document.removeEventListener('visibilitychange',visibility)
     window.removeEventListener('pagehide',pageHide)
+    observer.disconnect()
+    video.removeEventListener('resize',layout)
     cancelAnimationFrame(raf)
     stream?.getTracks().forEach(t=>t.stop())
     video.srcObject=null
@@ -72,14 +108,17 @@ export function openCamera(video:HTMLVideoElement, callbacks:{
     if (!document.hidden && !callbacks.paused() && video.readyState>=2 &&
         width && height && lastTime!==currentTime) {
       lastTime=currentTime
-      if (width!==lastWidth || height!==lastHeight) {
+      if (width!==lastWidth || height!==lastHeight || turns!==callbacks.rotation()) {
+        turns=callbacks.rotation()
+        layout()
         callbacks.reset()
         lastWidth=width
         lastHeight=height
       }
       try {
-        const pose=model.detectForVideo(video,now)
-        callbacks.frame({time:now,width,height,points:pose.landmarks[0]??[]})
+        const pose=model.detectForVideo(orientedInput(),now)
+        callbacks.frame({time:now,visibleWidth,width:turns%2?height:width,
+          height:turns%2?width:height,points:pose.landmarks[0]??[]})
       } catch {
         fail('姿態追蹤中斷。請重試，或切換至示範模式。')
         return
@@ -92,15 +131,21 @@ export function openCamera(video:HTMLVideoElement, callbacks:{
     if (!navigator.mediaDevices?.getUserMedia) return fail(cameraError({name:'SecurityError'}))
     callbacks.status('等待相機授權')
     try {
+      const portrait=window.matchMedia('(orientation: portrait)').matches
       stream = await navigator.mediaDevices.getUserMedia({
-        audio:false,video:{facingMode:'user',width:{ideal:540},height:{ideal:960},frameRate:{ideal:30}}
+        audio:false,video:{
+          facingMode:{ideal:'user'},aspectRatio:{ideal:portrait?9/16:16/9},
+          width:{ideal:portrait?540:960},height:{ideal:portrait?960:540},frameRate:{ideal:30}
+        }
       })
       if (closed) { stream.getTracks().forEach(t=>t.stop()); return }
       stream.getVideoTracks()[0].onended=()=>fail('相機已中斷，請重新連線。')
       document.addEventListener('visibilitychange',visibility)
       window.addEventListener('pagehide',pageHide)
+      video.addEventListener('resize',layout)
       video.srcObject=stream
       await video.play()
+      layout()
     } catch(e) { return fail(cameraError(e)) }
     if (closed) return
     callbacks.status('載入姿態模型中')

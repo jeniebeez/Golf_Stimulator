@@ -93,14 +93,30 @@ try {
   await visible('.session small')
   assert.match(await page.locator('.session').innerText(),/Driver · 左打/)
   if (poseImage) {
-    await page.getByText('雙手併攏，移到球點上方').waitFor({timeout:10000})
+    await page.getByText('雙手握桿',{exact:true}).waitFor({timeout:10000})
     console.log('PASS pose fixture recognized with separated hands')
   }
   console.log('PASS permission recovery, real pose model with synthetic video:',await page.locator('.session').innerText())
-  await page.waitForFunction(()=>{
-    const v=document.querySelector('video'), frame=document.querySelector('.framing')
-    return Math.abs(frame.clientWidth/frame.clientHeight-v.videoWidth/v.videoHeight)<.01
-  })
+  const checkPortrait=async()=>{
+    await page.waitForFunction(()=>{
+      const frame=document.querySelector('.viewfinder').getBoundingClientRect()
+      const v=document.querySelector('video')
+      const bounds=v.getBoundingClientRect()
+      const hint=document.querySelector('.hint strong')
+      return frame.height>frame.width && Math.abs(bounds.height-frame.height)<1 &&
+        Math.abs(bounds.width-frame.width)<1 && Math.abs(bounds.left-frame.left)<1 &&
+        Math.abs(bounds.top-frame.top)<1 && getComputedStyle(v).objectFit==='cover' &&
+        parseFloat(getComputedStyle(hint).fontSize)>=32 && hint.scrollWidth<=innerWidth
+    })
+  }
+  for(const [width,height] of [[320,640],[375,667],[390,844]]) {
+    await page.setViewportSize({width,height})
+    await checkPortrait()
+  }
+  await click('旋轉畫面')
+  await page.waitForFunction(()=>document.querySelector('video').style.transform.includes('90deg'))
+  await checkPortrait()
+  assert.equal(await page.evaluate(()=>window.attempts),2)
   await click('結束練習')
   await page.waitForFunction(()=>window.stream.getTracks().every(t=>t.readyState==='ended'))
   await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true))
@@ -132,9 +148,14 @@ try {
     await replay.goto(url)
     await replay.getByText('開始練習').click()
     await replay.getByText('已確認安全，開啟相機').click()
+    await replay.getByLabel('旋轉畫面').click()
     for(let n=1;n<=2;n++) {
       await replay.locator('.guide.locked').waitFor({timeout:8000})
+      await replay.getByText('請上桿',{exact:true}).waitFor()
+      assert.equal(await replay.locator('.silhouette').count(),0)
+      assert.ok(await replay.evaluate(()=>window.rotationAligned))
       await replay.evaluate(()=>{window.startSwing=true})
+      await replay.getByText('向下揮桿',{exact:true}).waitFor({timeout:3000})
       await replay.locator('.result').waitFor({timeout:6000})
       assert.ok(await replay.locator('.result strong').innerText()>0)
       await replay.locator('.guide').waitFor({timeout:8000})

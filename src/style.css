@@ -69,20 +69,25 @@ dialog .primary,.problem .primary {margin-top:26px;min-height:52px}
 .practice {display:grid;place-items:center}
 .practice .scene {animation:appear .24s ease-out}
 .practice header {top:var(--safe);left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right))}
-.camera-view {display:grid;place-items:center;pointer-events:auto;background:#071e1a}
-.camera-view video {width:100%;height:100%;object-fit:contain;position:absolute;transform:scaleX(-1)}
+.stance-note {background:#d2fa6314;color:#e0ff9a;padding:12px 14px;border-radius:12px;font-weight:600}
+.camera-view {--dock:calc(114px + env(safe-area-inset-bottom));display:grid;place-items:center;pointer-events:auto;background:#071e1a}
+.viewfinder,.framing {position:absolute;inset:0 0 var(--dock);overflow:hidden}
+.viewfinder video {max-width:none;width:100%;height:100%;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scaleX(-1);object-fit:cover}
 .camera-view.conceal {opacity:0;pointer-events:none}
-.framing {position:absolute;inset:0;margin:auto;width:var(--frame-width,100%);height:var(--frame-height,100%)}
-.silhouette {height:95%;max-width:96%;position:absolute;top:1%;left:50%;transform:translateX(-50%);color:#ffffffbc;filter:drop-shadow(0 0 5px #06291d)}
-.locked .silhouette {opacity:.25;color:var(--accent)}
-.virtual-ball {position:absolute;top:88%;left:50%;transform:translate(-50%,-50%);background:white;width:23px;height:23px;border:2px solid #234537;border-radius:50%;box-shadow:0 0 0 6px #ffffff70}
-.locked .virtual-ball,.locked .hint span {background:var(--accent);box-shadow:0 0 18px 6px #cdf957c4}
+.silhouette {width:100%;height:calc(100% - var(--safe) - 44px);position:absolute;bottom:0;color:#ffffffdf;filter:drop-shadow(0 1px 4px #06291d)}
+.left .silhouette {transform:scaleX(-1)}
 .hint,.session,.loading {display:flex;align-items:center;justify-content:center;gap:10px;background:#05251ee8;color:white;padding:10px 20px;font-weight:bold;border-radius:40px;box-shadow:0 3px 15px #0f231a30}
-.hint {position:absolute;bottom:max(2%,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:96%;font-size:clamp(18px,4.7vw,30px);overflow:hidden}
-.hint span {border-radius:50%;width:11px;height:11px;background:#ffc972}
-.hint i {height:4px;position:absolute;bottom:0;left:0;background:var(--accent)}
-.session {font-size:15px;padding:8px 15px}
-.session small {font:700 16px var(--display);color:var(--accent)}
+.hint {position:absolute;bottom:0;left:0;width:100%;height:var(--dock);padding:6px 4px calc(6px + env(safe-area-inset-bottom));flex-direction:column;gap:5px;background:#062f27;border-radius:0}
+.hint strong {display:flex;align-items:center;gap:14px;font-weight:800;font-size:clamp(32px,10vw,47px);line-height:1.2;white-space:nowrap}
+.hint small {font-size:clamp(18px,5.2vw,24px);line-height:1.25;color:#e6f1ea;text-align:center}
+.hint span {flex:none;border-radius:50%;width:17px;height:17px;background:#ffc972}
+.hint i {height:6px;position:absolute;top:0;left:0;background:var(--accent)}
+.locked .hint {background:var(--accent);color:var(--deep)}
+.locked .hint small {color:var(--deep)}
+.locked .hint span {background:#097044;box-shadow:0 0 0 5px #0b683e30}
+.session {font-size:17px;padding:8px 13px;white-space:nowrap}
+.session small {font:700 17px var(--display);color:var(--accent)}
+.loading {font-size:21px}
 .loading {z-index:1}
 .problem {width:min(400px,92vw);margin-top:76px}
 .practice:has(.demo-panel) .scene {height:calc(100% - 190px)}
@@ -93,10 +98,10 @@ dialog .primary,.problem .primary {margin-top:26px;min-height:52px}
 .powers button {font-size:15px;border:1px solid #e0ffef42}
 .demo-panel .primary {min-height:50px}
 .result {pointer-events:none;position:absolute;top:max(2%,env(safe-area-inset-top));color:#0a3429;text-align:center;font-weight:700;text-shadow:0 1px 12px #f5ffff9c;line-height:1.1}
-.result div {font-size:24px; margin-bottom:12px}
-.result span {font-size:16px}
+.result div {font-size:30px; margin-bottom:12px}
+.result span {font-size:19px}
 .result strong {font:700 clamp(58px,11vh,112px)/.97 var(--display);letter-spacing:-.025em}
-.result b {font-size:19px;background:var(--deep);color:white;border-radius:27px;padding:5px 20px;text-shadow:none}
+.result b {font-size:clamp(26px,7.5vw,38px);background:var(--deep);color:white;border-radius:27px;padding:5px 20px;text-shadow:none}
 @keyframes appear {from{opacity:0}to{opacity:1}}
 @media(max-width:820px) {
   .home {padding:0;flex-direction:column;align-items:stretch;min-height:100dvh}
@@ -108,11 +113,14 @@ dialog .primary,.problem .primary {margin-top:26px;min-height:52px}
   .home .panel {width:100%;padding:23px max(22px,calc((100% - 465px)/2)) max(10px,env(safe-area-inset-bottom));border-radius:28px 28px 0 0;box-shadow:0 -12px 48px #082c232e;border-bottom:none}
   .home .kicker {font-size:13px}
   h1 {font-size:30px;margin:5px 0 16px}
-  legend {margin-bottom:8px;font-size:14px}
+  legend {margin-bottom:8px;font-size:16px}
+  .hand button,.powers button,.secondary {font-size:18px}
+  .session {gap:6px;padding:8px 10px}
+  .primary {font-size:21px}
   .clubs button {padding-bottom:11px}
   .club-art {height:65px;margin-bottom:2px}
   .clubs strong {font-size:21px}
-  .clubs span {font-size:12px;margin-top:4px}
+  .clubs span {font-size:14px;margin-top:4px}
   .hand {margin:15px 0 20px}
   .primary {min-height:55px}
   .secondary {margin-top:4px;min-height:50px}
@@ -134,7 +142,13 @@ dialog .primary,.problem .primary {margin-top:26px;min-height:52px}
   .demo-panel {padding:13px;bottom:8px}
   .powers {margin:9px 0}
   .result {transform:scale(.84);transform-origin:top}
-  .hint {bottom:4px;font-size:17px}
-  .virtual-ball {top:79%}
+  .camera-view {--dock:calc(82px + env(safe-area-inset-bottom))}
+  .hint strong {font-size:32px}
+  .hint small {font-size:18px}
 }
 .practice:has(.demo-panel) {background:linear-gradient(transparent calc(100% - 191px),#206831 calc(100% - 190px),#103d2c)}
+
+@media(max-width:385px) {
+  .session small {position:absolute;right:0;top:50px;padding:4px 9px;background:#05251ee8;border-radius:12px}
+  .dialog-content {padding:24px}
+}
