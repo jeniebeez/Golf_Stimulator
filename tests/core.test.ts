@@ -99,3 +99,23 @@ test('side, weight transfer and low point affect path', () => {
   assert.notEqual(shot.direction,'直球')
   assert.notEqual(shot.direction,simulate('iron',{...s,side:'left'}).direction)
 })
+
+test('a slow return after lifting hands does not count', () => {
+  const d=ready()
+  d.update(frame(1240,.24,.35))
+  for(let i=0;i<=12;i++) {
+    const r=d.update(frame(1280+40*i,.275+.02*i,.61))
+    assert.ok(!r.swing)
+  }
+})
+test('a stationary hip offset at address produces no weight shift', () => {
+  const d=new SwingDetector('right')
+  const feed=(f:Frame) => {
+    for(const id of [23,24]) f.points[id].x+=.09
+    return d.update(f)
+  }
+  for(let t=0;t<=1200;t+=40) feed(frame(t))
+  feed(frame(1240,.27,.36))
+  feed(frame(1280,.38,.5))
+  assert.equal(feed(frame(1320,.51,.62)).swing?.hipOffset,0)
+})

@@ -3,7 +3,7 @@ import type { Side, Swing } from './physics'
 type Point = {x:number, y:number, visibility:number}
 export type Frame = {time:number, width:number, height:number, points:Point[]}
 type Sample = {x:number, y:number, time:number}
-type Address = Sample & {size:number}
+type Address = Sample & {size:number, hip:number}
 export type Phase = 'SETUP'|'READY'|'BACKSWING'|'IMPACT'
 export type Reading = {phase:Phase, hint:string, swing?:Swing, progress?:number}
 
@@ -50,12 +50,12 @@ export class SwingDetector {
           spread>size*.105) return this.reset(prepare)
       const anchor = this.address
       if (!anchor || Math.hypot(hand.x-anchor.x,hand.y-anchor.y) > size*.028) {
-        this.address = {...hand,size}
+        this.address = {...hand,size,hip:midX(23)-feet}
         return {phase:this.phase,hint:'保持靜止',progress:0}
       }
       if (time-anchor.time<1200) return {phase:this.phase,hint:'保持靜止',progress:(time-anchor.time)/1200}
       this.phase = 'READY'
-      this.address = {...hand,size}
+      this.address = {...hand,size,hip:midX(23)-feet}
       return {phase:this.phase,hint:'已鎖定，可以上桿'}
     }
 
@@ -75,7 +75,7 @@ export class SwingDetector {
     this.samples.push(hand)
     if (prev && offset(prev)<0 && offset(hand)>=0) {
       const horizontal = (offset(hand)-offset(prev))*1700/(time-prev.time)
-      if (horizontal<.55 || Math.abs(hand.y-a.y)>a.size*.19) return this.reset('請重新對位')
+      if (horizontal<1 || Math.abs(hand.y-a.y)>a.size*.19) return this.reset('請重新對位')
       // Use the final backswing turning point, not the speed going up.
       const peak = this.samples.reduce((best,s)=>s.y<best.y?s:best)
       const down = this.samples.slice(this.samples.indexOf(peak))
@@ -92,7 +92,7 @@ export class SwingDetector {
       this.phase='IMPACT'
       this.samples=[]
       return {phase:this.phase,hint:'擊球！',swing:{speed,lowOffset:offset(low),
-        hipOffset:this.sign*(midX(23)-feet)/a.size,side:this.side}}
+        hipOffset:this.sign*(midX(23)-feet-a.hip)/a.size,side:this.side}}
     }
     return {phase:this.phase,hint:'下桿'}
   }

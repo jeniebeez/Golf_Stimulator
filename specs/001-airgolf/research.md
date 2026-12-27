@@ -5,3 +5,7 @@
 - 採 MVP §3 允許的 Canvas 透視投影繪製三維軌跡。背景只在尺寸變化時重畫，動畫疊加軌跡，避免相機推論競爭 GPU。
 - 確認安全或啟動示範的手勢啟用 Web Audio。預建短促撞擊聲，speechSynthesis 降級為畫面。鏡頭使用 HTTPS 或 localhost。
 - [Vite 部署](https://vite.dev/guide/static-deploy.html#github-pages) 以 /Golf_Stimulator/ 為建置基底，GitHub Actions 上傳 dist。PWA 快取應用與推論資源，不快取影像。
+
+## 核心審查後的校正假設
+
+FR05 的高速反向穿越暫訂水平速度至少 1 m/s，避免慢速歸位得分。FR07 的髖偏移以 READY 時髖相對腳中心的初值扣除固定站姿差。此為待實測參數。以慢速穿越及固定偏站重播檢查。
