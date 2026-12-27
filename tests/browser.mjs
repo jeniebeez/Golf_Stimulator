@@ -1,4 +1,5 @@
 // Preview the built app unless BASE points to a running instance.
+import { readFileSync } from 'node:fs'
 import { preview } from "vite"
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
@@ -22,16 +23,32 @@ try {
   })
   page.on('request',r=>requests.push([r.method(),r.url()]))
   page.on('response',r=>{if (r.status()>=400) errors.push(r.status()+' '+r.url())})
-  await page.addInitScript(()=>{
+  const poseImage=process.env.POSE_IMAGE?readFileSync(process.env.POSE_IMAGE,'base64'):null
+  await page.addInitScript(poseImage=>{
     const get=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
     window.attempts=0
     navigator.mediaDevices.getUserMedia=async options=>{
       window.attempts++
       if (window.deny) throw new DOMException('Denied','NotAllowedError')
-      window.stream=await get(options)
+      if (poseImage) {
+        const img=new Image()
+        img.src='data:image/jpeg;base64,'+poseImage
+        await img.decode()
+        const canvas=document.createElement('canvas')
+        canvas.width=img.width
+        canvas.height=img.height
+        const ctx=canvas.getContext('2d')
+        window.stream=canvas.captureStream(30)
+        function tick(){
+          if (!window.stream.active) return
+          ctx.drawImage(img,0,0)
+          requestAnimationFrame(tick)
+        }
+        tick()
+      } else window.stream=await get(options)
       return window.stream
     }
-  })
+  },poseImage)
   await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000})
   await visible('h1')
   for (const [width,height] of [[1280,800],[320,640],[375,667],[390,844]]) {
@@ -75,6 +92,10 @@ try {
   if(await page.locator('.problem').isVisible()) throw new Error(await page.locator('.problem').innerText())
   await visible('.session small')
   assert.match(await page.locator('.session').innerText(),/Driver · 左打/)
+  if (poseImage) {
+    await page.getByText('雙手併攏，移到球點上方').waitFor({timeout:10000})
+    console.log('PASS pose fixture recognized with separated hands')
+  }
   console.log('PASS permission recovery, real pose model with synthetic video:',await page.locator('.session').innerText())
   await page.waitForFunction(()=>{
     const v=document.querySelector('video'), frame=document.querySelector('.framing')
