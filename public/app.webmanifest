@@ -1,0 +1,16 @@
+{
+  "id":"./",
+  "name":"AirGolf 空揮練習場",
+  "short_name":"AirGolf",
+  "lang":"zh-Hant-TW",
+  "start_url":"./",
+  "scope":"./",
+  "display":"standalone",
+  "orientation":"portrait-primary",
+  "background_color":"#0b352c",
+  "theme_color":"#0b352c",
+  "icons":[
+    {"src":"icon-192.png","type":"image/png","sizes":"192x192"},
+    {"src":"icon-512.png","type":"image/png","sizes":"512x512"}
+  ]
+}
