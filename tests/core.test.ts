@@ -104,7 +104,7 @@ test('a slow return after lifting hands does not count', () => {
   const d=ready()
   d.update(frame(1240,.24,.35))
   for(let i=0;i<=12;i++) {
-    const r=d.update(frame(1280+40*i,.275+.02*i,.61))
+    const r=d.update(frame(1280+40*i,.275+.023*i,.61))
     assert.ok(!r.swing)
   }
 })
