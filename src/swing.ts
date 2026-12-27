@@ -1,99 +1,159 @@
 import type { Side, Swing } from './physics'
 
-type Point = {x:number, y:number, visibility:number}
-export type Frame = {time:number, width:number, height:number, points:Point[]}
-type Sample = {x:number, y:number, time:number}
-type Address = Sample & {size:number, hip:number}
+type Point = { x:number, y:number, visibility:number }
+export type Frame = {
+  time:number, width:number, height:number, points:Point[]
+  visibleWidth?:number
+}
+type Sample = { x:number, y:number, time:number }
+type Address = Sample & { size:number, hip:number, feet:number, waist:number }
 export type Phase = 'SETUP'|'READY'|'BACKSWING'|'IMPACT'
-export type Reading = {phase:Phase, hint:string, swing?:Swing, progress?:number}
+export type Reading = { phase:Phase, hint:string, swing?:Swing, progress?:number }
 
-const ids = [0,11,12,15,16,23,24,27,28]
-const align = '請讓全身入鏡'
-const prepare = '雙手併攏，移到球點上方'
+const align = '全身入鏡'
+const prepare = '雙手握桿'
+const maxLoss = 450
+
+function visible(p?:Point):p is Point {
+  return !!p && p.visibility>=.35 && p.x>=0 && p.x<=1 && p.y>=0 && p.y<=1
+}
+
+// The far side of a golfer in profile is often hidden behind the near side.
+function pair(points:Point[], id:number, width:number, height:number) {
+  const a=points[id], b=points[id+1]
+  if (visible(a) && visible(b)) {
+    return {
+      x:(a.x+b.x)*width/2,
+      y:(a.y+b.y)*height/2,
+      spread:Math.hypot((a.x-b.x)*width,(a.y-b.y)*height)
+    }
+  }
+  const one=visible(a)?a:b
+  if (visible(one)) return {x:one.x*width,y:one.y*height,spread:0}
+}
 
 export class SwingDetector {
   private phase:Phase = 'SETUP'
   private address?:Address
   private previous?:Sample
   private samples:Sample[] = []
-  private sign:number
+  private lastBodyTime=0
+  private raisedAt=0
+  private descentAt=0
 
-  constructor(private side: Side) {
-    this.sign = side==='right' ? 1 : -1
-  }
+  constructor(private side:Side) {}
 
-  reset(hint=align): Reading {
-    this.address = this.previous = undefined
-    this.samples = []
-    this.phase = 'SETUP'
+  reset(hint=align):Reading {
+    this.address=this.previous=undefined
+    this.samples=[]
+    this.lastBodyTime=this.raisedAt=this.descentAt=0
+    this.phase='SETUP'
     return {phase:this.phase,hint}
   }
 
-  update({time,width,height,points:p}:Frame): Reading {
-    if (this.phase==='IMPACT') return {phase:this.phase,hint:'擊球！'}
-    const prev = this.previous
-    if (prev && time<=prev.time) return {phase:this.phase,hint:'追蹤中'}
-    if (prev && time-prev.time>240) return this.reset()
-    if (ids.some(i=>!p[i] || p[i].visibility<.4 || !(p[i].x>=0 && p[i].x<=1 && p[i].y>=0 && p[i].y<=1))) return this.reset()
-    const midX = (i:number) => (p[i].x+p[i+1].x)*width/2
-    const midY = (i:number) => (p[i].y+p[i+1].y)*height/2
-    const feet = midX(27), hip = midY(23)
-    const size = (midY(27) - p[0].y*height)*1.12
-    if (size<height*.42 || Math.abs(feet-width/2)>width*.23) return this.reset('請站進對位框')
-    const hand = {x:midX(15), y:midY(15), time}
-    this.previous = hand
-    const spread = Math.hypot((p[15].x-p[16].x)*width,(p[15].y-p[16].y)*height)
-    if (spread>size*.19) return this.reset(prepare)
+  private cue():Reading {
+    const hint=this.phase==='READY'?'請上桿':'向下揮桿'
+    return {phase:this.phase,hint}
+  }
 
-    if (this.phase==='SETUP') {
-      if (Math.abs(hand.x-feet)>size*.13 || hand.y<hip-size*.045 || hand.y>hip+size*.28 ||
-          spread>size*.105) return this.reset(prepare)
-      const anchor = this.address
-      if (!anchor || Math.hypot(hand.x-anchor.x,hand.y-anchor.y) > size*.028) {
-        this.address = {...hand,size,hip:midX(23)-feet}
-        return {phase:this.phase,hint:'保持靜止',progress:0}
-      }
-      if (time-anchor.time<1200) return {phase:this.phase,hint:'保持靜止',progress:(time-anchor.time)/1200}
-      this.phase = 'READY'
-      this.address = {...hand,size,hip:midX(23)-feet}
-      return {phase:this.phase,hint:'已鎖定，可以上桿'}
+  update({time,width,height,points,visibleWidth=width}:Frame):Reading {
+    if (this.phase==='IMPACT') return {phase:'IMPACT',hint:'擊球！'}
+    const prev=this.previous
+    if (prev && time<=prev.time) {
+      return this.phase==='SETUP'?{phase:'SETUP',hint:'保持不動'}:this.cue()
     }
 
-    const a = this.address!
-    if (Math.abs(size-a.size)>.23*a.size) return this.reset()
-    const offset = (s:Sample) => this.sign*(s.x-a.x)/a.size
+    const wrists=pair(points,15,width,height)
+    const hips=pair(points,23,width,height)
+    const ankles=pair(points,27,width,height)
+    const gap=prev ? time-prev.time : 0
+    const bodyTracked=hips && ankles && time-this.lastBodyTime<=maxLoss && this.address &&
+      Math.abs(ankles.x-this.address.feet)<this.address.size*.12
+    if (gap>maxLoss && (!bodyTracked || this.phase==='SETUP' || gap>2500))
+      return this.reset('重新對位')
+    if (hips && ankles) this.lastBodyTime=time
+    if (this.phase==='SETUP') {
+      const head=points[0]
+      if (!visible(head) || !ankles || !hips || !pair(points,11,width,height)) return this.reset()
+      const size=(ankles.y-head.y)*1.12
+      if (size<height*.42 || Math.abs(ankles.x-width/2)>.4*visibleWidth) return this.reset('站進框內')
+      if (!wrists || wrists.spread>.135*size) return this.reset(prepare)
+      if (wrists.y<hips.y-.055*size || wrists.y>hips.y+.30*size ||
+          Math.abs(wrists.x-ankles.x)>.28*size) return this.reset('放低雙手')
+
+      const hand={time,x:wrists.x,y:wrists.y}
+      this.previous=hand
+      const a=this.address
+      if (!a || Math.hypot(hand.x-a.x,hand.y-a.y)>.035*size ||
+          Math.abs(ankles.x-a.feet)>.045*size) {
+        this.address={...hand,size,hip:hips.x-ankles.x,feet:ankles.x,waist:hips.y}
+        return {phase:'SETUP',hint:'保持不動',progress:0}
+      }
+      if (time-a.time<1200) return {phase:'SETUP',hint:'保持不動',progress:(time-a.time)/1200}
+      this.address={...hand,size,hip:hips.x-ankles.x,feet:ankles.x,waist:hips.y}
+      this.phase='READY'
+      return this.cue()
+    }
+
+    // Freeze the calibrated posture. Turning and lifting can hide a shoulder,
+    // ankle or the entire grip for a few frames. Never fire on a missing sample.
+    const a=this.address!
+    if (!wrists || wrists.spread>a.size*.21) return this.cue()
+    if (ankles && Math.abs(ankles.x-a.feet)>a.size*.23) return this.reset('重新對位')
+    const hand={x:wrists.x,y:wrists.y,time}
+    if (gap>maxLoss && this.phase==='BACKSWING') {
+      if (hand.y>a.y-.12*a.size) return this.reset('重新對位')
+      this.samples=[hand]
+      this.descentAt=0
+      this.previous=hand
+      return this.cue()
+    }
+    this.previous=hand
     if (this.phase==='READY') {
-      if (time-a.time>12000 || offset(hand)>.15) return this.reset(prepare)
-      if (offset(hand)<-.085 && hand.y<hip) {
+      if (time-a.time>15000) return this.reset('重新對位')
+      if (a.y-hand.y>=a.size*.16 && hand.y<a.waist) {
         this.phase='BACKSWING'
+        this.raisedAt=time
         this.samples=[hand]
       }
-      return {phase:this.phase,hint:this.phase==='READY'?'已鎖定，可以上桿':'下桿'}
+      return this.cue()
     }
 
-    if (time-this.samples[0].time>1500) return this.reset('請重新對位')
-    this.samples.push(hand)
-    if (prev && offset(prev)<0 && offset(hand)>=0) {
-      const horizontal = (offset(hand)-offset(prev))*1700/(time-prev.time)
-      if (horizontal<1 || Math.abs(hand.y-a.y)>a.size*.19) return this.reset('請重新對位')
-      // Use the final backswing turning point, not the speed going up.
-      const peak = this.samples.reduce((best,s)=>s.y<best.y?s:best)
-      const down = this.samples.slice(this.samples.indexOf(peak))
-      let speed=0, low=hand
-      for (let i=1;i<down.length;i++) {
-        const end=down[i]
-        let j=i-1
-        while (j>0 && end.time-down[j].time<48) j--
-        const start=down[j]
-        const mps=Math.hypot(end.x-start.x,end.y-start.y)*1700/a.size/(end.time-start.time)
-        speed=Math.max(speed,mps)
-        if (Math.abs(offset(end))<.16 && end.y>low.y) low=end
-      }
-      this.phase='IMPACT'
-      this.samples=[]
-      return {phase:this.phase,hint:'擊球！',swing:{speed,lowOffset:offset(low),
-        hipOffset:this.sign*(midX(23)-feet-a.hip)/a.size,side:this.side}}
+    if (time-this.raisedAt>6500) return this.reset('上桿逾時')
+    const top=this.samples[0]
+    if (hand.y<=top.y) {
+      this.samples=[hand]
+      this.descentAt=0
+      return this.cue()
     }
-    return {phase:this.phase,hint:'下桿'}
+    if (!this.descentAt && hand.y-top.y>.045*a.size) this.descentAt=time
+    if (this.descentAt && time-this.descentAt>1500) return this.reset('下桿逾時')
+    this.samples.push(hand)
+
+    // The target line points into the camera. Use the downward pass through
+    // the calibrated grip height, independent of lateral travel or handedness.
+    const gate=a.y-.065*a.size
+    if (hand.y<gate) return this.cue()
+    const recent=this.samples.find(p=>time-p.time<=110 && p.time<time) ?? prev!
+    const downward=(hand.y-recent.y)*1700/a.size/(time-recent.time)
+    if (downward<1 || hand.y<=prev!.y || Math.abs(hand.x-a.x)>a.size*.26)
+      return this.reset('請重新握桿')
+
+    let speed=0
+    for (let i=1;i<this.samples.length;i++) {
+      const end=this.samples[i]
+      let j=i-1
+      while (j>0 && end.time-this.samples[j].time<48) j--
+      const start=this.samples[j]
+      if (end.y<=start.y) continue
+      speed=Math.max(speed,Math.hypot(end.x-start.x,end.y-start.y)*1700/a.size/(end.time-start.time))
+    }
+    const sign=this.side==='right'?1:-1
+    const hipOffset=hips && ankles ? sign*(hips.x-ankles.x-a.hip)/a.size : 0
+    this.phase='IMPACT'
+    this.samples=[]
+    return {phase:'IMPACT',hint:'擊球！',swing:{
+      speed,lowOffset:sign*(hand.x-a.x)/a.size,hipOffset,side:this.side
+    }}
   }
 }

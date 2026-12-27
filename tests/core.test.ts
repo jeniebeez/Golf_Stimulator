@@ -29,7 +29,7 @@ for (const side of ['right','left'] as const) {
     assert.equal(d.update(frame(1280,pos(.22),.35)).phase,'BACKSWING')
     d.update(frame(1320,pos(.18),.24))
     d.update(frame(1360,pos(.28),.39))
-    d.update(frame(1400,pos(.41),.58))
+    d.update(frame(1400,pos(.41),.51))
     const hit = d.update(frame(1440,pos(.59),.62))
     assert.equal(hit.phase,'IMPACT')
     assert.ok(hit.swing && hit.swing.speed > 2)
@@ -37,14 +37,46 @@ for (const side of ['right','left'] as const) {
   })
 }
 
-test('occlusion and missing landmarks invalidate the lock', () => {
-  for (const id of [0,11,12,15,16,23,24,27,28]) {
-    const d = ready()
-    const lost = frame(1240)
-    lost.points[id].visibility = .1
-    assert.equal(d.update(lost).phase, 'SETUP')
-  }
-  assert.equal(ready().update({...frame(1240),points:[]}).phase,'SETUP')
+for (const side of ['left','right'] as const) {
+  test(side+' profile, one visible wrist, stationary top and vertical return', () => {
+    const d=new SwingDetector(side)
+    function feed(time:number,y:number) {
+      const f=frame(time,side==='right'?.25:.75,y)
+      for (const i of [11,15,23,27]) f.points[i+(side==='right'?1:0)].visibility=.05
+      for (const i of [11,12,23,24,27,28]) f.points[i].x=.5
+      return d.update(f)
+    }
+    for(let t=0;t<1200;t+=100) feed(t,.6)
+    assert.equal(feed(1200,.6).phase,'READY')
+    assert.equal(feed(1320,.32).phase,'BACKSWING')
+    for(let t=1450;t<=3450;t+=125) assert.equal(feed(t,.23).phase,'BACKSWING')
+    assert.equal(feed(3540,.39).phase,'BACKSWING')
+    assert.ok(feed(3620,.58).swing)
+    assert.ok(!feed(3670,.61).swing)
+  })
+}
+
+test('brief loss holds the lock, prolonged loss clears it without an impact',()=>{
+  const d=ready()
+  const lost=(time:number)=>d.update({...frame(time),points:[]})
+  assert.equal(lost(1290).phase,'READY')
+  const top=frame(1410,.54,.28)
+  for(const i of [0,11,12,23,27]) top.points[i].visibility=0
+  assert.equal(d.update(top).phase,'BACKSWING')
+  assert.equal(lost(1520).phase,'BACKSWING')
+  assert.equal(lost(1750).phase,'BACKSWING')
+  assert.equal(lost(1900).phase,'SETUP')
+  assert.equal(d.update(frame(1920)).swing,undefined)
+})
+
+test('a single frame of misidentified wrists cannot discard the backswing',()=>{
+  const d=ready()
+  d.update(frame(1280,.48,.23))
+  const glitch=frame(1320)
+  glitch.points[15].x=.1
+  glitch.points[16].x=.9
+  assert.equal(d.update(glitch).phase,'BACKSWING')
+  assert.ok(d.update(frame(1440,.48,.58)).swing)
 })
 
 test('walking, separated hands and low waggles do not trigger', () => {
@@ -60,17 +92,19 @@ test('walking, separated hands and low waggles do not trigger', () => {
   for(let i=1;i<35;i++) assert.ok(!r.update(frame(1200+i*40,i%2?.37:.61)).swing)
 })
 
-test('wrong direction, stale signal, high crossing and timeout never fire', () => {
+test('no strike from a horizontal pass, stale signal or duplicate frame',()=>{
   const d=ready()
-  assert.notEqual(d.update(frame(1240,.8,.32)).phase,'BACKSWING')
-  for(const reason of ['gap','expired','high','duplicate']) {
-    const r=ready()
-    r.update(frame(1240,.24,.35))
-    if (reason==='expired') for(let t=1280;t<2800;t+=40) r.update(frame(t,.24,.35))
-    const res=r.update(frame(({gap:1700,expired:2800,high:1280,duplicate:1240})[reason]!, .59,reason==='high'?.22:.61))
-    assert.ok(!res.swing)
-    if (reason==='gap'||reason==='expired') assert.equal(res.phase,'SETUP')
-  }
+  d.update(frame(1240,.24,.35))
+  assert.ok(!d.update(frame(1240,.59,.61)).swing)
+  assert.ok(!d.update(frame(1280,.59,.35)).swing)
+  assert.equal(d.update(frame(1800)).phase,'SETUP')
+})
+
+test('lowering the club slowly, then moving horizontally never fires',()=>{
+  const d=ready()
+  d.update(frame(1300,.5,.29))
+  for(let i=1;i<=16;i++) assert.ok(!d.update(frame(1300+i*75,.5,.29+i*.02)).swing)
+  assert.ok(!d.update(frame(2570,.7,.61)).swing)
 })
 
 const base: Swing = {speed:6,lowOffset:0,hipOffset:0,side:'right'}
@@ -100,13 +134,11 @@ test('side, weight transfer and low point affect path', () => {
   assert.notEqual(shot.direction,simulate('iron',{...s,side:'left'}).direction)
 })
 
-test('a slow return after lifting hands does not count', () => {
+test('crossing the old horizontal threshold at constant height never fires', () => {
   const d=ready()
-  d.update(frame(1240,.24,.35))
-  for(let i=0;i<=12;i++) {
-    const r=d.update(frame(1280+40*i,.275+.023*i,.61))
-    assert.ok(!r.swing)
-  }
+  d.update(frame(1240,.27,.3))
+  for(let i=1;i<=9;i++) d.update(frame(1240+100*i,.3,.3+.03*i))
+  assert.ok(!d.update(frame(2190,.63,.57)).swing)
 })
 test('a stationary hip offset at address produces no weight shift', () => {
   const d=new SwingDetector('right')
@@ -118,4 +150,27 @@ test('a stationary hip offset at address produces no weight shift', () => {
   feed(frame(1240,.27,.36))
   feed(frame(1280,.38,.5))
   assert.equal(feed(frame(1320,.51,.62)).swing?.hipOffset,0)
+})
+
+test('the grip may leave the top of the frame if the body is still tracked',()=>{
+  const d=ready()
+  d.update(frame(1270,.51,.28))
+  for(let t=1370;t<2470;t+=100) {
+    const f=frame(t)
+    f.points[15].visibility=f.points[16].visibility=0
+    assert.equal(d.update(f).phase,'BACKSWING')
+  }
+  assert.equal(d.update(frame(2470,.5,.31)).phase,'BACKSWING')
+  assert.ok(d.update(frame(2590,.5,.61)).swing)
+})
+
+test('cannot infer a full descent across a long wrist occlusion',()=>{
+  const d=ready()
+  d.update(frame(1270,.51,.28))
+  for(let t=1370;t<2470;t+=100) {
+    const f=frame(t)
+    f.points[15].visibility=f.points[16].visibility=0
+    d.update(f)
+  }
+  assert.ok(!d.update(frame(2470)).swing)
 })
