@@ -9,6 +9,8 @@
 | Swing | 下桿速度 m/s、最低點偏移與髖偏移按身高正規化、慣用側。 |
 | Shot | 球速 m/s、起飛角與方向角、依時間排列的三維點（公尺）、落地飛行碼數和方向。離開結果後清除。 |
 
-狀態依序為 SETUP → READY → BACKSWING → IMPACT → FLIGHT → SETUP。對位失效或超時返回 SETUP。IMPACT 已鎖定本次結果，FLIGHT 完成前不得再次觸發。
+狀態依序為 SETUP → READY → BACKSWING → IMPACT → REPLAY → FLIGHT → SETUP。對位失效或超時返回 SETUP。IMPACT 已鎖定本次結果，FLIGHT 完成前不得再次觸發。
+
+對位疊圖僅保留本次的握點、腳踝高度、身高與畫面尺寸。REPLAY 以慣用側、球路起點及經過毫秒繪製虛擬球員。FLIGHT 延用同一筆 Shot。
 
 FR09–11 修訂後，Frame 可附直式預覽可見寬度。Address 增加肩髖參考及站位，升桿以手部高度差為準。只保留最高點與下桿取樣，頂點等待與下桿分開計時，橫向位移僅作模擬方向參考。
