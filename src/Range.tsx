@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react'
 import { ground, paintRange } from './landscape'
-import type { Shot } from './physics'
+import { flightProgress, paintGolfer } from './golfer'
+import type { Shot, Side } from './physics'
 
-export function Range({shot,home=false}:{shot?:Shot,home?:boolean}) {
+export function Range({shot,home=false,side,replay}:{shot?:Shot,home?:boolean,side:Side,replay:boolean}) {
   const base=useRef<HTMLCanvasElement>(null)
   const overlay=useRef<HTMLCanvasElement>(null)
   useLayoutEffect(()=>{
@@ -25,15 +26,17 @@ export function Range({shot,home=false}:{shot?:Shot,home?:boolean}) {
       const pts=shot.path.map(({x,y,z})=>{
         const perspective=1/(1+z/78)
         // Slightly offset rear camera separates the rising and falling legs of a straight shot.
-        const sideView=(.5-perspective)*Math.min(w,h)*.32
+        const sideView=(perspective-.5)*Math.min(w,h)*.32*(side==='right'?1:-1)
         const surface=ground(z/.9144)*h
         return [cx+sideView+x*w*.023*perspective,surface-y*h*.028*perspective,surface]
       })
       function animate(now:number) {
-        const progress=Math.max(0, Math.min(1,(now-start)/2620))
+        const elapsed=now-start
+        const progress=flightProgress(elapsed)
         const last=Math.round((pts.length-1)*(1-(1-progress)**1.32))
         c.clearRect(0,0,w,h)
         const [x,y,surface]=pts[last]
+        paintGolfer(c,pts[0][0],pts[0][1],Math.min(w/492,h/610),side,elapsed)
         if (progress<1) {
           c.fillStyle='#07342e80'
           c.beginPath()
@@ -59,6 +62,6 @@ export function Range({shot,home=false}:{shot?:Shot,home?:boolean}) {
     const obs=new ResizeObserver(draw)
     obs.observe(bg)
     return ()=>{obs.disconnect();cancelAnimationFrame(raf)}
-  },[shot,home])
-  return <div aria-hidden="true" className="scene"><canvas ref={base}/><canvas ref={overlay}/></div>
+  },[shot,home,side])
+  return <div aria-hidden="true" className={'scene'+(replay?' replay':'')}><canvas ref={base}/><canvas ref={overlay}/></div>
 }

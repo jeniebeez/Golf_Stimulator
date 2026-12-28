@@ -1,4 +1,4 @@
-AirGolf third-party notices
+Gold Stimulator third-party notices
 MediaPipe Tasks Vision (Google), Apache License 2.0
 https://github.com/google-ai-edge/mediapipe
 MediaPipe Pose Landmarker Lite, float16 version 1

@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Camera, Check, ChevronRight, CircleHelp, CircleP
   Info, LockKeyhole, RotateCcw, RotateCw, ScanLine, ShieldCheck, Volume2, VolumeX, X } from 'lucide-react'
 import { ClubArt } from './ClubArt'
 import { Range } from './Range'
+import { contactMs, resetMs } from './golfer'
 import { clubs, simulate, type Club, type Shot, type Side, type Swing } from './physics'
 import { SwingDetector, type Reading } from './swing'
 import { PracticeAudio } from './audio'
@@ -111,7 +112,7 @@ export function App() {
   const [reading,setReading]=useState<Reading>({phase:'SETUP',hint:'全身入鏡'})
   const [retry,setRetry]=useState(0)
   const [power,setPower]=useState(1)
-  const [impact,setImpact]=useState(false)
+  const [replay,setReplay]=useState(false)
   const video=useRef<HTMLVideoElement>(null)
   const rotation=useRef(0)
   const busy=useRef(false)
@@ -124,21 +125,19 @@ export function App() {
     busy.current=false
     audio.stop()
     setShot(undefined)
-    setImpact(false)
+    setReplay(false)
   }
   function fire(swing:Swing,reset:()=>void) {
     if (busy.current) return
     busy.current=true
     audio.cue('hit')
     const result=simulate(club,swing)
-    setImpact(true)
+    setShot(result)
+    setReplay(true)
     timers.current=[
-      window.setTimeout(()=>{
-        setImpact(false)
-        setShot(result)
-      },200),
-      window.setTimeout(()=>{if (!document.hidden) audio.announce(result.yards+' 碼，'+result.direction)},2200),
-      window.setTimeout(()=>{ clearPlayback();reset() },5000)
+      window.setTimeout(()=>setReplay(false),contactMs+500),
+      window.setTimeout(()=>{if (!document.hidden) audio.announce(result.yards+' 碼，'+result.direction)},contactMs+1800),
+      window.setTimeout(()=>{ clearPlayback();reset() },resetMs)
     ]
   }
 
@@ -173,9 +172,13 @@ export function App() {
         const current=detector.update(f)
         if (last.phase!==current.phase && current.phase==='READY') audio.cue('ready')
         if (current.swing) fire(current.swing,reset)
-        if (last.hint!==current.hint || last.phase!==current.phase || last.progress!==current.progress || last.guide!==current.guide)
+        const a=last.guide,b=current.guide
+        const moved=a && b && (Math.abs(a.x-b.x)>3 || Math.abs(a.y-b.y)>3 ||
+          Math.abs(a.ballX-b.ballX)>3 || Math.abs(a.ballY-b.ballY)>3)
+        if (last.hint!==current.hint || last.phase!==current.phase || last.progress!==current.progress || moved) {
           setReading(current)
-        last=current
+          last=current
+        }
       }
     })
     return close
@@ -197,7 +200,7 @@ export function App() {
     else { audio.unlock();audio.cue('ready') }
   }
   return <main className={home?'home':'practice'}>
-    {(home||demo||shot)&&<Range shot={shot} home={home}/>}
+    {(home||demo||shot)&&<Range shot={shot} home={home} side={side} replay={replay}/>}
     {mode==='camera'&&<div className={'camera-view '+(shot?'conceal':'')}>
       <div className="viewfinder"><video playsInline muted autoPlay ref={video}/></div>
       {!loading && !error && <Guide reading={reading} side={side}/>}
@@ -209,7 +212,7 @@ export function App() {
       </div>}
     </div>}
     <header className="flex items-center justify-between">
-      {home?<div className="wordmark"><img src={import.meta.env.BASE_URL+'mark.svg'} alt=""/>AirGolf</div>:
+      {home?<div className="wordmark"><img src={import.meta.env.BASE_URL+'mark.svg'} alt=""/>Gold Stimulator</div>:
         <button className="circle" aria-label="結束練習" onClick={()=>enter('home')}><ArrowLeft/></button>}
       {!home&&!shot&&<div className="session">{demo?'示範模式':clubs[club].label+' · '+sides[side]}{!demo&&fps>0&&<small>{fps} FPS</small>}</div>}
       <div className="flex gap-2">
@@ -221,7 +224,7 @@ export function App() {
     </header>
     {home&&<section className="panel">
       <div className="kicker"><i/> DRIVING RANGE</div>
-      <h1>空揮練習場</h1>
+      <h1>高爾夫球模擬器</h1>
       <fieldset><legend>選擇球桿</legend>
         <div className="clubs grid grid-cols-3">
           {(Object.keys(clubs) as Club[]).map(key=><button key={key} aria-pressed={key===club} onClick={()=>setClub(key)}>
@@ -240,9 +243,9 @@ export function App() {
     {demo&&!shot&&<section className="demo-panel panel">
       <div className="flex justify-between items-center"><h2>選擇揮桿力道</h2><span>{clubs[club].name}</span></div>
       <div className="powers flex gap-2">{powers.map((p,i)=><button key={i} onClick={()=>setPower(i)} aria-pressed={i===power}>{p.name}</button>)}</div>
-      <button className="primary" disabled={impact} onClick={()=>fire({...powers[power],side},()=>{})}>模擬擊球<ArrowRight/></button>
+      <button className="primary" onClick={()=>fire({...powers[power],side},()=>{})}>模擬擊球<ArrowRight/></button>
     </section>}
-    {shot&&<section className="result" role="status">
+    {shot&&!replay&&<section className="result" role="status">
       <span>{demo?'示範':'模擬'} · {clubs[club].label}</span>
       <div><strong>{shot.yards}</strong> 碼</div><b>{shot.direction}</b>
     </section>}

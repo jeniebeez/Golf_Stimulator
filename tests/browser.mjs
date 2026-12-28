@@ -51,9 +51,14 @@ try {
   },poseImage)
   await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000})
   await visible('h1')
+  assert.equal(await page.title(),'Gold Stimulator 高爾夫球模擬器')
+  assert.equal(await page.locator('.wordmark').innerText(),'Gold Stimulator')
   for (const [width,height] of [[1280,800],[320,640],[375,667],[390,844]]) {
     await page.setViewportSize({width,height})
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth))
+    assert.ok(await page.locator('.wordmark').evaluate(el=>
+      el.getBoundingClientRect().right<=el.nextElementSibling.getBoundingClientRect().left &&
+      el.getBoundingClientRect().height<=45))
     assert.ok(await page.locator('.primary').evaluate(b=>b.getBoundingClientRect().bottom<=innerHeight))
   }
   await click('如何練習')
@@ -70,7 +75,10 @@ try {
   for (const power of ['輕揮','標準揮桿','全力揮']) {
     await click(power)
     await click('模擬擊球')
+    await visible('.scene.replay')
+    assert.equal(await page.locator('.result').count(),0)
     await visible('.result')
+    assert.equal(await page.locator('.scene.replay').count(),0)
     const yards=Number(await page.locator('.result strong').innerText())
     results.push(yards)
     assert.match(await page.locator('.result').innerText(),/示範.*Driver/)
@@ -80,6 +88,8 @@ try {
   assert.ok(results[0]<results[1]&&results[1]<results[2])
   assert.equal(await page.evaluate(()=>window.attempts),0)
   console.log('PASS responsive layout, demo, reset, simulated Driver carry:',results)
+  await click('模擬擊球')
+  await visible('.scene.replay')
   await click('結束練習')
   await page.evaluate(()=>window.deny=true)
   await click('開始練習')
@@ -91,6 +101,7 @@ try {
   await page.locator('.hint,.problem').first().waitFor({timeout:90000})
   if(await page.locator('.problem').isVisible()) throw new Error(await page.locator('.problem').innerText())
   await visible('.session small')
+  assert.equal(await page.locator('.result,.scene.replay').count(),0)
   assert.match(await page.locator('.session').innerText(),/Driver · 左打/)
   if (poseImage) {
     await page.getByText('雙手握桿',{exact:true}).waitFor({timeout:10000})
@@ -123,6 +134,7 @@ try {
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller)
   const manifest=await page.evaluate(async()=> (await fetch(document.querySelector('link[rel="manifest"]').href)).json())
   assert.equal(manifest.display,'standalone')
+  assert.equal(manifest.name,await page.title())
   assert.equal(new URL(manifest.start_url,url).pathname,new URL(url).pathname)
   assert.deepEqual(manifest.icons.map(i=>i.sizes),['192x192','512x512'])
   console.log('PASS camera framing, PWA metadata and active service worker')
@@ -163,9 +175,10 @@ try {
       await replay.evaluate(()=>{window.startSwing=true})
       await replay.getByText('向下揮桿',{exact:true}).waitFor({timeout:3000})
       assert.equal(await replay.locator('.club-guide').count(),0)
+      await replay.locator('.scene.replay').waitFor({timeout:5000})
       await replay.locator('.result').waitFor({timeout:6000})
       assert.ok(await replay.locator('.result strong').innerText()>0)
-      await replay.locator('.guide').waitFor({timeout:8000})
+      await replay.locator('.camera-view:not(.conceal) .guide').waitFor({timeout:8000})
     }
     await replay.getByLabel('結束練習').click()
     assert.deepEqual(errors,[])
