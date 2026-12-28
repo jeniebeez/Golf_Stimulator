@@ -4,15 +4,34 @@ type Point = { x:number, y:number, visibility:number }
 export type Frame = {
   time:number, width:number, height:number, points:Point[]
   visibleWidth?:number
+  preview?:{width:number,height:number}
 }
 type Sample = { x:number, y:number, time:number }
-type Address = Sample & { size:number, hip:number, feet:number, waist:number }
+type Guide = {width:number,height:number,x:number,y:number,ballX:number,ballY:number}
+type Address = Sample & { size:number, hip:number, feet:number, waist:number, guide:Guide }
 export type Phase = 'SETUP'|'READY'|'BACKSWING'|'IMPACT'
-export type Reading = { phase:Phase, hint:string, swing?:Swing, progress?:number }
+export type Reading = { phase:Phase, hint:string, swing?:Swing, progress?:number, guide?:Guide }
 
 const align = '全身入鏡'
 const prepare = '雙手握桿'
 const maxLoss = 450
+
+// Project the oriented camera image into the same centered, mirrored crop as the video.
+function clubGuide(frame:Frame,side:Side,feet:{x:number,y:number},size:number,grip?:{x:number,y:number}):Guide {
+  const {width,height}=frame.preview??frame
+  const fit=height>width?Math.max:Math.min
+  const scale=fit(width/frame.width,height/frame.height)
+  const sign=side==='right'?1:-1
+  const length=size*scale
+  const px=(x:number)=>width/2+(frame.width/2-x)*scale
+  const py=(y:number)=>height/2+(y-frame.height/2)*scale
+  const inside=(x:number)=>Math.min(width-18,Math.max(18,x))
+  const ballX=inside(px(feet.x)+sign*.34*length)
+  const ballY=Math.min(height-18,py(feet.y)+.025*length)
+  const x=grip?px(grip.x):px(feet.x)+sign*.14*length
+  const y=grip?py(grip.y):py(feet.y)-.34*length
+  return {width,height,x:inside(x),y,ballX,ballY}
+}
 
 function visible(p?:Point):p is Point {
   return !!p && p.visibility>=.35 && p.x>=0 && p.x<=1 && p.y>=0 && p.y<=1
@@ -53,10 +72,11 @@ export class SwingDetector {
 
   private cue():Reading {
     const hint=this.phase==='READY'?'請上桿':'向下揮桿'
-    return {phase:this.phase,hint}
+    return {phase:this.phase,hint,guide:this.phase==='READY'?this.address?.guide:undefined}
   }
 
-  update({time,width,height,points,visibleWidth=width}:Frame):Reading {
+  update(frame:Frame):Reading {
+    const {time,width,height,points,visibleWidth=width}=frame
     if (this.phase==='IMPACT') return {phase:'IMPACT',hint:'擊球！'}
     const prev=this.previous
     if (prev && time<=prev.time) {
@@ -77,20 +97,22 @@ export class SwingDetector {
       if (!visible(head) || !ankles || !hips || !pair(points,11,width,height)) return this.reset()
       const size=(ankles.y-head.y)*1.12
       if (size<height*.42 || Math.abs(ankles.x-width/2)>.4*visibleWidth) return this.reset('站進框內')
-      if (!wrists || wrists.spread>.135*size) return this.reset(prepare)
+      const target=(hint:string)=>({...this.reset(hint),guide:clubGuide(frame,this.side,ankles,size)})
+      if (!wrists || wrists.spread>.135*size) return target(prepare)
       if (wrists.y<hips.y-.055*size || wrists.y>hips.y+.30*size ||
-          Math.abs(wrists.x-ankles.x)>.28*size) return this.reset('放低雙手')
+          Math.abs(wrists.x-ankles.x)>.28*size) return target('放低雙手')
 
       const hand={time,x:wrists.x,y:wrists.y}
+      const guide=clubGuide(frame,this.side,ankles,size,hand)
       this.previous=hand
       const a=this.address
       if (!a || Math.hypot(hand.x-a.x,hand.y-a.y)>.035*size ||
           Math.abs(ankles.x-a.feet)>.045*size) {
-        this.address={...hand,size,hip:hips.x-ankles.x,feet:ankles.x,waist:hips.y}
-        return {phase:'SETUP',hint:'保持不動',progress:0}
+        this.address={...hand,size,hip:hips.x-ankles.x,feet:ankles.x,waist:hips.y,guide}
+        return {phase:'SETUP',hint:'保持不動',progress:0,guide}
       }
-      if (time-a.time<1200) return {phase:'SETUP',hint:'保持不動',progress:(time-a.time)/1200}
-      this.address={...hand,size,hip:hips.x-ankles.x,feet:ankles.x,waist:hips.y}
+      if (time-a.time<1200) return {phase:'SETUP',hint:'保持不動',progress:(time-a.time)/1200,guide:a.guide}
+      this.address={...hand,size,hip:hips.x-ankles.x,feet:ankles.x,waist:hips.y,guide}
       this.phase='READY'
       return this.cue()
     }

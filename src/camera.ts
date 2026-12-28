@@ -44,12 +44,13 @@ export function openCamera(video:HTMLVideoElement, callbacks:{
 
   const finder=video.parentElement!
   const rotated=document.createElement('canvas')
-  let turns=0, visibleWidth=0
+  let turns=0, visibleWidth=0, preview={width:0,height:0}
 
   function layout() {
     const rawWidth=video.videoWidth, rawHeight=video.videoHeight
     if (!rawWidth || !rawHeight) return
     const w=finder.clientWidth, h=finder.clientHeight
+    preview={width:w,height:h}
     const swap=turns%2!==0
     const width=swap?rawHeight:rawWidth, height=swap?rawWidth:rawHeight
     const portrait=h>w
@@ -117,7 +118,7 @@ export function openCamera(video:HTMLVideoElement, callbacks:{
       }
       try {
         const pose=model.detectForVideo(orientedInput(),now)
-        callbacks.frame({time:now,visibleWidth,width:turns%2?height:width,
+        callbacks.frame({time:now,visibleWidth,preview,width:turns%2?height:width,
           height:turns%2?width:height,points:pose.landmarks[0]??[]})
       } catch {
         fail('姿態追蹤中斷。請重試，或切換至示範模式。')

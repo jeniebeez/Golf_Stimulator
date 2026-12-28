@@ -153,9 +153,16 @@ try {
       await replay.locator('.guide.locked').waitFor({timeout:8000})
       await replay.getByText('請上桿',{exact:true}).waitFor()
       assert.equal(await replay.locator('.silhouette').count(),0)
+      await replay.locator('.club-guide').waitFor()
+      assert.ok(await replay.locator('.club-guide').evaluate(svg=>{
+        const [grip,ball]=Array.from(svg.querySelectorAll('circle'),el=>el.getBoundingClientRect())
+        return grip.left>innerWidth/2 && ball.left>grip.right &&
+          ball.right<innerWidth && ball.bottom<svg.getBoundingClientRect().bottom
+      }))
       assert.ok(await replay.evaluate(()=>window.rotationAligned))
       await replay.evaluate(()=>{window.startSwing=true})
       await replay.getByText('向下揮桿',{exact:true}).waitFor({timeout:3000})
+      assert.equal(await replay.locator('.club-guide').count(),0)
       await replay.locator('.result').waitFor({timeout:6000})
       assert.ok(await replay.locator('.result strong').innerText()>0)
       await replay.locator('.guide').waitFor({timeout:8000})

@@ -174,3 +174,30 @@ test('cannot infer a full descent across a long wrist occlusion',()=>{
   }
   assert.ok(!d.update(frame(2470)).swing)
 })
+
+for (const side of ['right','left'] as const) {
+  test(side+' address guide stays in the cropped mirror and clears on lift',()=>{
+    const detector=new SwingDetector(side)
+    const sample=(t:number,y=.61)=>{
+      const f=frame(t,side==='right'?.43:.57,y)
+      return {...f,width:1280,height:720,preview:{width:360,height:640}}
+    }
+    const spread=sample(0)
+    spread.points[15].x=.2
+    spread.points[16].x=.8
+    assert.ok(detector.update(spread).guide)
+    let reading=detector.reset()
+    for(let t=100;t<=1300;t+=100) reading=detector.update(sample(t))
+    const g=reading.guide!
+    assert.equal(reading.phase,'READY')
+    assert.ok(Math.abs(g.x-(180+(side==='right'?1:-1)*.07*1280*640/720))<.01)
+    assert.ok(Math.abs(g.y-.61*640)<.01)
+    assert.ok(g.ballY>g.y && g.ballY<640)
+    assert.ok(g.ballX>10 && g.ballX<350)
+    assert.ok(side==='right'?g.ballX>g.x:g.ballX<g.x)
+    assert.deepEqual(detector.update(sample(1400,.57)).guide,g)
+    assert.equal(detector.update(sample(1500,.3)).guide,undefined)
+    assert.equal(detector.reset().guide,undefined)
+    assert.equal(detector.update({...sample(1600),points:[]}).guide,undefined)
+  })
+}

@@ -36,11 +36,30 @@ function SetupDialog({which,close,start,side}:{which:Modal,close:()=>void,start:
         <><ol>
           <li>選擇球桿與慣用側，確認空間安全並允許相機。</li>
           <li>把手機直立放在假想球的飛行方向，距離約 2–2.5 公尺。側身面向假想球，右打左肩朝手機，左打右肩朝手機。</li>
-          <li>握桿靜止 1.2 秒。綠燈亮起後自然上桿，手腕高過腰部，再快速下揮通過原本握桿的高度。無須停在頂點。</li>
+          <li>參考紅色球桿，把桿頭對準虛擬白球，握桿靜止 1.2 秒。綠燈亮起後自然上桿，手腕高過腰部，再快速下揮通過原本握桿的高度。</li>
         </ol><p>碼數與方向來自姿態模擬，適合比較揮桿節奏。若人像側倒，按右上角旋轉鍵。</p></>}
       <button className="primary" onClick={safety?start:close}>{safety?'已確認安全，開啟相機':'知道了'}<ChevronRight/></button>
     </div>
   </dialog>
+}
+
+function ClubGuide({guide,side}:{guide:NonNullable<Reading['guide']>,side:Side}) {
+  const {width,height,x,y,ballX,ballY}=guide
+  const sign=side==='right'?1:-1
+  const end=ballX-24*sign
+  const shaft='M'+x+' '+y+' L'+end+' '+ballY
+  return <svg className="club-guide" viewBox={`0 0 ${width} ${height}`} aria-hidden="true"
+    fill="none" strokeLinecap="round" strokeLinejoin="round">
+    <path d={shaft} stroke="white" strokeWidth="9"/>
+    <path d={shaft} stroke="#ff273b" strokeWidth="5"/>
+    <path d={shaft} pathLength="100" strokeDasharray="18 82" stroke="#c91029" strokeWidth="11"/>
+    <circle cx={x} cy={y} r="12" stroke="white" strokeWidth="3"/>
+    <g transform={`translate(${end} ${ballY}) scale(${sign} 1)`}>
+      <path d="M-5 -7 Q-3 -10 2 -6 L10 -9 Q14 -9 14 -5 L14 6 Q5 10 -2 6 Z" fill="#ff273b" stroke="white" strokeWidth="2"/>
+      <path d="M3 -2 L10 -4 M4 2 L10 1" stroke="#ab1429" strokeWidth="2"/>
+    </g>
+    <circle cx={ballX} cy={ballY} r="9" fill="white" stroke="#103c32" strokeWidth="2"/>
+  </svg>
 }
 
 function Guide({reading,side}:{reading:Reading,side:Side}) {
@@ -49,7 +68,7 @@ function Guide({reading,side}:{reading:Reading,side:Side}) {
   const cues:Record<string,string>={
     '全身入鏡':stance+'，側身站好',
     '站進框內':'讓頭到腳都在畫面內',
-    '雙手握桿':'身體前傾，雙手自然垂下',
+    '雙手握桿':'依紅桿位置，桿頭對準白球',
     '放低雙手':'像準備擊球一樣握桿',
     '保持不動':'等綠燈亮起再上桿',
     '請上桿':'手腕抬高超過腰部',
@@ -68,10 +87,8 @@ function Guide({reading,side}:{reading:Reading,side:Side}) {
           <path d="M140 135 Q140 190 160 221 L179 291 Q193 316 205 295 L194 213 L183 148 Q178 121 156 130"/>
           <path d="M66 280 Q85 267 125 268 M119 385 L98 505 M92 511 L132 511"/>
         </g>
-        <path d="M185 266 L265 518 L289 518" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round"/>
-        <circle cx="194" cy="296" r="15" fill="none" stroke="#d2fa63" strokeWidth="4"/>
-        <circle cx="295" cy="524" r="10" fill="white"/>
       </svg>}
+      {reading.guide&&<ClubGuide guide={reading.guide} side={side}/>}
     </div>
     <div className="hint" role="status">
       <strong><span/>{reading.hint}</strong>
@@ -156,7 +173,7 @@ export function App() {
         const current=detector.update(f)
         if (last.phase!==current.phase && current.phase==='READY') audio.cue('ready')
         if (current.swing) fire(current.swing,reset)
-        if (last.hint!==current.hint || last.phase!==current.phase || last.progress!==current.progress)
+        if (last.hint!==current.hint || last.phase!==current.phase || last.progress!==current.progress || last.guide!==current.guide)
           setReading(current)
         last=current
       }
