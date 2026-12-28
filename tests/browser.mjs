@@ -51,8 +51,9 @@ try {
   },poseImage)
   await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000})
   await visible('h1')
-  assert.equal(await page.title(),'Gold Stimulator 高爾夫球模擬器')
-  assert.equal(await page.locator('.wordmark').innerText(),'Gold Stimulator')
+  assert.equal(await page.title(),'Golf Stimulator 高爾夫模擬器')
+  assert.equal(await page.locator('.wordmark').innerText(),'Golf Stimulator')
+  assert.equal(await page.locator('h1').innerText(),'高爾夫模擬器')
   for (const [width,height] of [[1280,800],[320,640],[375,667],[390,844]]) {
     await page.setViewportSize({width,height})
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth===innerWidth))
@@ -114,7 +115,13 @@ try {
       const v=document.querySelector('video')
       const bounds=v.getBoundingClientRect()
       const hint=document.querySelector('.hint strong')
-      return frame.height>frame.width && Math.abs(bounds.height-frame.height)<1 &&
+      const overlay=document.querySelector('.hint').getBoundingClientRect()
+      const guide=document.querySelector('.framing').getBoundingClientRect()
+      return [frame,guide].every(r=>r.top===0 && r.left===0 &&
+          Math.abs(r.right-innerWidth)<1 && Math.abs(r.bottom-innerHeight)<1) &&
+        overlay.top>document.querySelector('header').getBoundingClientRect().bottom &&
+        overlay.bottom<frame.bottom*.8 && overlay.left>=0 && overlay.right<=innerWidth &&
+        frame.height>frame.width && Math.abs(bounds.height-frame.height)<1 &&
         Math.abs(bounds.width-frame.width)<1 && Math.abs(bounds.left-frame.left)<1 &&
         Math.abs(bounds.top-frame.top)<1 && getComputedStyle(v).objectFit==='cover' &&
         parseFloat(getComputedStyle(hint).fontSize)>=32 && hint.scrollWidth<=innerWidth
@@ -135,6 +142,7 @@ try {
   const manifest=await page.evaluate(async()=> (await fetch(document.querySelector('link[rel="manifest"]').href)).json())
   assert.equal(manifest.display,'standalone')
   assert.equal(manifest.name,await page.title())
+  assert.equal(manifest.short_name,'Golf Stimulator')
   assert.equal(new URL(manifest.start_url,url).pathname,new URL(url).pathname)
   assert.deepEqual(manifest.icons.map(i=>i.sizes),['192x192','512x512'])
   console.log('PASS camera framing, PWA metadata and active service worker')

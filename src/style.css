@@ -71,22 +71,21 @@ dialog .primary,.problem .primary {margin-top:26px;min-height:52px}
 .practice:has(.camera-view) .scene.replay {animation:none}
 .practice header {top:var(--safe);left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right))}
 .stance-note {background:#d2fa6314;color:#e0ff9a;padding:12px 14px;border-radius:12px;font-weight:600}
-.camera-view {--dock:calc(114px + env(safe-area-inset-bottom));display:grid;place-items:center;pointer-events:auto;background:#071e1a}
-.viewfinder,.framing {position:absolute;inset:0 0 var(--dock);overflow:hidden}
+.camera-view {display:grid;place-items:center;pointer-events:auto;background:#071e1a}
+.viewfinder,.framing {position:absolute;inset:0;overflow:hidden}
 .viewfinder video {max-width:none;width:100%;height:100%;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scaleX(-1);object-fit:cover}
 .camera-view.conceal {opacity:0;pointer-events:none;transition:opacity .5s ease-in-out}
 .silhouette {width:100%;height:calc(100% - var(--safe) - 44px);position:absolute;bottom:0;color:#ffffffdf;filter:drop-shadow(0 1px 4px #06291d)}
 .left .silhouette {transform:scaleX(-1)}
 .club-guide {position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 2px 3px #111b)}
-.hint,.session,.loading {display:flex;align-items:center;justify-content:center;gap:10px;background:#05251ee8;color:white;padding:10px 20px;font-weight:bold;border-radius:40px;box-shadow:0 3px 15px #0f231a30}
-.hint {position:absolute;bottom:0;left:0;width:100%;height:var(--dock);padding:6px 4px calc(6px + env(safe-area-inset-bottom));flex-direction:column;gap:5px;background:#062f27;border-radius:0}
-.hint strong {display:flex;align-items:center;gap:14px;font-weight:800;font-size:clamp(32px,10vw,47px);line-height:1.2;white-space:nowrap}
-.hint small {font-size:clamp(18px,5.2vw,24px);line-height:1.25;color:#e6f1ea;text-align:center}
-.hint span {flex:none;border-radius:50%;width:17px;height:17px;background:#ffc972}
-.hint i {height:6px;position:absolute;top:0;left:0;background:var(--accent)}
-.locked .hint {background:var(--accent);color:var(--deep)}
-.locked .hint small {color:var(--deep)}
-.locked .hint span {background:#097044;box-shadow:0 0 0 5px #0b683e30}
+.session,.loading {display:flex;align-items:center;justify-content:center;gap:10px;background:#05251ee8;color:white;padding:10px 20px;font-weight:bold;border-radius:40px;box-shadow:0 3px 15px #0f231a30}
+.hint {position:absolute;top:max(28%,calc(var(--safe) + 88px));inset-inline:0;margin:auto;width:fit-content;max-width:96%;display:flex;align-items:center;flex-direction:column;gap:6px;color:white;font-weight:bold}
+.hint strong {display:flex;align-items:center;gap:12px;font-weight:800;font-size:clamp(32px,10vw,47px);line-height:1.2;white-space:nowrap;paint-order:stroke fill;-webkit-text-stroke:4px #082b24;text-shadow:0 2px 7px #001e19}
+.hint small {font-size:clamp(18px,5.2vw,24px);line-height:1.3;background:#03251ed9;padding:4px 13px;border-radius:22px;text-align:center}
+.hint span {flex:none;border-radius:50%;width:17px;height:17px;background:#ffc972;box-shadow:0 0 0 3px #082b24}
+.hint i {height:5px;position:absolute;top:calc(100% + 5px);left:0;background:var(--accent);border-radius:4px;box-shadow:0 0 4px #082b24}
+.locked .hint strong {color:var(--accent)}
+.locked .hint span {background:var(--accent)}
 .session {font-size:17px;padding:8px 13px;white-space:nowrap}
 .session small {font:700 17px var(--display);color:var(--accent)}
 .loading {font-size:21px}
@@ -144,7 +143,6 @@ dialog .primary,.problem .primary {margin-top:26px;min-height:52px}
   .demo-panel {padding:13px;bottom:8px}
   .powers {margin:9px 0}
   .result {transform:scale(.84);transform-origin:top}
-  .camera-view {--dock:calc(82px + env(safe-area-inset-bottom))}
   .hint strong {font-size:32px}
   .hint small {font-size:18px}
 }

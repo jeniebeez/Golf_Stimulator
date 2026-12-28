@@ -212,7 +212,7 @@ export function App() {
       </div>}
     </div>}
     <header className="flex items-center justify-between">
-      {home?<div className="wordmark"><img src={import.meta.env.BASE_URL+'mark.svg'} alt=""/>Gold Stimulator</div>:
+      {home?<div className="wordmark"><img src={import.meta.env.BASE_URL+'mark.svg'} alt=""/>Golf Stimulator</div>:
         <button className="circle" aria-label="結束練習" onClick={()=>enter('home')}><ArrowLeft/></button>}
       {!home&&!shot&&<div className="session">{demo?'示範模式':clubs[club].label+' · '+sides[side]}{!demo&&fps>0&&<small>{fps} FPS</small>}</div>}
       <div className="flex gap-2">
@@ -224,7 +224,7 @@ export function App() {
     </header>
     {home&&<section className="panel">
       <div className="kicker"><i/> DRIVING RANGE</div>
-      <h1>高爾夫球模擬器</h1>
+      <h1>高爾夫模擬器</h1>
       <fieldset><legend>選擇球桿</legend>
         <div className="clubs grid grid-cols-3">
           {(Object.keys(clubs) as Club[]).map(key=><button key={key} aria-pressed={key===club} onClick={()=>setClub(key)}>
